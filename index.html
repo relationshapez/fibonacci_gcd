@@ -1,0 +1,758 @@
+<!--
+  Copyright (c) 2026 Alan Miller
+  Released under the MIT License
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Relationshapez: Fibonacci GCD</title>
+  <style>
+    :root {
+      --gw-blue: #033C5A;
+      --gw-buff: #D6BF91;
+      --gw-buff-dark: #AA9868;
+      --paper: #fffaf0;
+      --panel: #f7f0df;
+      --grid: #e5d8bd;
+      --text: #102d3a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--paper);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 10px;
+    }
+
+    main {
+      width: min(100%, 920px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .controls,
+    .output {
+      background: var(--panel);
+      border: 2px solid var(--gw-blue);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .input-row,
+    .button-row,
+    .result-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--gw-blue);
+    }
+
+    input {
+      width: 88px;
+      border: 2px solid var(--gw-blue);
+      border-radius: 10px;
+      padding: 8px;
+      color: var(--gw-blue);
+      background: white;
+      font: inherit;
+      font-weight: 700;
+    }
+
+    button {
+      border: 2px solid var(--gw-blue);
+      border-radius: 999px;
+      padding: 9px 14px;
+      color: white;
+      background: var(--gw-blue);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button.secondary {
+      color: var(--gw-blue);
+      background: var(--gw-buff);
+    }
+
+    button:disabled,
+    input:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .fib-note,
+    .gcd-note {
+      min-height: 1.4em;
+      overflow-wrap: anywhere;
+      line-height: 1.25;
+    }
+
+    .fib-note {
+      font-size: 0.92rem;
+    }
+
+    .gcd-note {
+      font-weight: 700;
+      color: var(--gw-blue);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: min(68vh, 560px);
+      min-height: 340px;
+      border: 2px solid var(--gw-blue);
+      border-radius: 14px;
+      overflow: hidden;
+      background: white;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      background: white;
+    }
+
+    .output:empty {
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .row {
+        grid-template-columns: 1fr 1fr auto;
+        align-items: center;
+      }
+
+      .button-row {
+        justify-content: flex-end;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="controls" aria-label="Controls">
+      <div class="row">
+        <div class="input-row">
+          <label for="aInput">a</label>
+          <input id="aInput" type="number" min="1" max="144" step="1" value="21" inputmode="numeric">
+          <span id="fibA" class="fib-note"></span>
+        </div>
+        <div class="input-row">
+          <label for="bInput">b</label>
+          <input id="bInput" type="number" min="1" max="144" step="1" value="13" inputmode="numeric">
+          <span id="fibB" class="fib-note"></span>
+        </div>
+        <div class="button-row">
+          <button id="computeButton">Compute</button>
+          <button id="pauseButton" class="secondary" disabled>Pause</button>
+          <button id="cancelButton" class="secondary" disabled>Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="canvas-wrap">
+      <canvas id="board" aria-label="Euclidean algorithm square cutting diagram"></canvas>
+    </div>
+
+    <section class="output" aria-live="polite">
+      <div class="result-row">
+        <span id="gcdText" class="gcd-note"></span>
+      </div>
+      <div class="result-row">
+        <span id="fibGcd" class="fib-note"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const GW_BLUE = '#033C5A';
+    const GW_BUFF = '#D6BF91';
+    const GW_BUFF_DARK = '#AA9868';
+    const GRID = '#e5d8bd';
+    const PAPER = '#fffaf0';
+    const MAX_DIMENSION = 144;
+
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const aInput = document.getElementById('aInput');
+    const bInput = document.getElementById('bInput');
+    const fibA = document.getElementById('fibA');
+    const fibB = document.getElementById('fibB');
+    const fibGcd = document.getElementById('fibGcd');
+    const gcdText = document.getElementById('gcdText');
+    const computeButton = document.getElementById('computeButton');
+    const pauseButton = document.getElementById('pauseButton');
+    const cancelButton = document.getElementById('cancelButton');
+
+    let dpr = window.devicePixelRatio || 1;
+    let view = {
+      scale: 1,
+      fitScale: 1,
+      offsetX: 0,
+      offsetY: 0
+    };
+
+    let model = {
+      a: 21,
+      b: 13,
+      gcd: 1,
+      squares: []
+    };
+
+    let animation = {
+      state: 'idle',
+      frame: null,
+      index: 0,
+      progress: 0,
+      duration: 360,
+      startedAt: 0
+    };
+
+    let pointerState = {
+      mode: 'none',
+      lastX: 0,
+      lastY: 0,
+      pinchDistance: 0,
+      pinchCenterX: 0,
+      pinchCenterY: 0
+    };
+
+    function parseInputs() {
+      const a = Number(aInput.value);
+      const b = Number(bInput.value);
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < 1 || a > MAX_DIMENSION || b > MAX_DIMENSION) {
+        aInput.reportValidity();
+        bInput.reportValidity();
+        return null;
+      }
+      return { a, b };
+    }
+
+    function euclideanSquares(a, b) {
+      let x = 0;
+      let y = 0;
+      let w = a;
+      let h = b;
+      const squares = [];
+      let gcd = 1;
+
+      while (w > 0 && h > 0) {
+        if (w === h) {
+          squares.push({ x, y, size: w, label: w, final: true });
+          gcd = w;
+          break;
+        }
+
+        if (w > h) {
+          const count = Math.floor(w / h);
+          const remainder = w % h;
+          for (let i = 0; i < count; i++) {
+            squares.push({ x: x + i * h, y, size: h, label: h, final: remainder === 0 && i === count - 1 });
+          }
+          if (remainder === 0) {
+            gcd = h;
+            break;
+          }
+          x += count * h;
+          w = remainder;
+        } else {
+          const count = Math.floor(h / w);
+          const remainder = h % w;
+          for (let i = 0; i < count; i++) {
+            squares.push({ x, y: y + i * w, size: w, label: w, final: remainder === 0 && i === count - 1 });
+          }
+          if (remainder === 0) {
+            gcd = w;
+            break;
+          }
+          y += count * w;
+          h = remainder;
+        }
+      }
+
+      return { squares, gcd };
+    }
+
+    function fibonacci(n) {
+      let prev = 0n;
+      let current = 1n;
+      for (let i = 0; i < n; i++) {
+        const next = prev + current;
+        prev = current;
+        current = next;
+      }
+      return prev;
+    }
+
+    function htmlFib(label, n) {
+      return `F<sub>${label}</sub> = ${fibonacci(n).toString()}`;
+    }
+
+    function resetOutput() {
+      fibA.textContent = '';
+      fibB.textContent = '';
+      gcdText.textContent = '';
+      fibGcd.textContent = '';
+    }
+
+    function showOutput() {
+      const g = model.gcd;
+      fibA.innerHTML = htmlFib(model.a, model.a);
+      fibB.innerHTML = htmlFib(model.b, model.b);
+      gcdText.textContent = `GCD of ${model.a} and ${model.b} = ${g}`;
+      fibGcd.innerHTML = `GCD of F<sub>${model.a}</sub> and F<sub>${model.b}</sub> = F<sub>${g}</sub> = ${fibonacci(g).toString()}`;
+    }
+
+    function setControls(state) {
+      const locked = state === 'running' || state === 'paused';
+      aInput.disabled = locked;
+      bInput.disabled = locked;
+      computeButton.disabled = locked;
+      pauseButton.disabled = !(state === 'running' || state === 'paused');
+      cancelButton.disabled = !(state === 'running' || state === 'paused');
+      pauseButton.textContent = state === 'paused' ? 'Resume' : 'Pause';
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      draw();
+    }
+
+    function cssWidth() {
+      return canvas.width / dpr;
+    }
+
+    function cssHeight() {
+      return canvas.height / dpr;
+    }
+
+    function fitView() {
+      const margin = 54;
+      const w = cssWidth();
+      const h = cssHeight();
+      const scaleX = (w - 2 * margin) / model.a;
+      const scaleY = (h - 2 * margin) / model.b;
+      const scale = Math.max(1, Math.min(scaleX, scaleY));
+      view.fitScale = scale;
+      view.scale = scale;
+      view.offsetX = (w - model.a * scale) / 2;
+      view.offsetY = (h - model.b * scale) / 2;
+    }
+
+    function worldToScreen(x, y) {
+      return {
+        x: view.offsetX + x * view.scale,
+        y: view.offsetY + y * view.scale
+      };
+    }
+
+    function screenToWorld(x, y) {
+      return {
+        x: (x - view.offsetX) / view.scale,
+        y: (y - view.offsetY) / view.scale
+      };
+    }
+
+    function canPanZoom() {
+      return animation.state === 'paused' || animation.state === 'complete' || animation.state === 'canceled' || animation.state === 'idle';
+    }
+
+    function zoomAt(screenX, screenY, factor) {
+      if (!canPanZoom()) return;
+      const before = screenToWorld(screenX, screenY);
+      const minScale = Math.max(0.25, view.fitScale * 0.25);
+      const maxScale = Math.max(500, view.fitScale * 80);
+      view.scale = Math.max(minScale, Math.min(maxScale, view.scale * factor));
+      view.offsetX = screenX - before.x * view.scale;
+      view.offsetY = screenY - before.y * view.scale;
+      draw();
+    }
+
+    function panBy(dx, dy) {
+      if (!canPanZoom()) return;
+      view.offsetX += dx;
+      view.offsetY += dy;
+      draw();
+    }
+
+    function lineWidthForWorld(px) {
+      return px / Math.max(1, view.scale);
+    }
+
+    function drawGrid() {
+      const unit = view.scale;
+      if (unit < 5) return;
+
+      ctx.save();
+      ctx.strokeStyle = GRID;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= model.a; x++) {
+        const p1 = worldToScreen(x, 0);
+        const p2 = worldToScreen(x, model.b);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      }
+      for (let y = 0; y <= model.b; y++) {
+        const p1 = worldToScreen(0, y);
+        const p2 = worldToScreen(model.a, y);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSquare(square, progress, isCurrent) {
+      const p = worldToScreen(square.x, square.y);
+      const size = square.size * view.scale;
+      const fillSize = isCurrent ? size * Math.max(0.08, progress) : size;
+
+      ctx.save();
+      ctx.fillStyle = square.final ? GW_BUFF_DARK : GW_BUFF;
+      ctx.globalAlpha = isCurrent ? 0.35 + 0.65 * progress : 0.9;
+      ctx.fillRect(p.x, p.y, fillSize, fillSize);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = GW_BLUE;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x, p.y, size, size);
+
+      if (!isCurrent || progress > 0.82) {
+        drawSquareLabel(square);
+      }
+      ctx.restore();
+    }
+
+    function drawSquareLabel(square) {
+      const p = worldToScreen(square.x + square.size / 2, square.y + square.size / 2);
+      const size = square.size * view.scale;
+      if (size < 18) return;
+      const fontSize = Math.max(10, Math.min(24, size * 0.32));
+      ctx.save();
+      ctx.fillStyle = GW_BLUE;
+      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(square.label), p.x, p.y);
+      ctx.restore();
+    }
+
+    function drawOuterRectangle() {
+      const p = worldToScreen(0, 0);
+      const w = model.a * view.scale;
+      const h = model.b * view.scale;
+      ctx.save();
+      ctx.strokeStyle = GW_BLUE;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(p.x, p.y, w, h);
+      ctx.restore();
+    }
+
+    function drawDimensionLabels() {
+      const top = worldToScreen(model.a / 2, 0);
+      const left = worldToScreen(0, model.b / 2);
+      ctx.save();
+      ctx.fillStyle = GW_BLUE;
+      ctx.font = '700 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(String(model.a), top.x, top.y - 8);
+      ctx.translate(left.x - 10, left.y);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(String(model.b), 0, 0);
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssWidth(), cssHeight());
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, cssWidth(), cssHeight());
+
+      const visibleCount = animation.state === 'idle' ? 0 : animation.index;
+      for (let i = 0; i < visibleCount && i < model.squares.length; i++) {
+        drawSquare(model.squares[i], 1, false);
+      }
+      if ((animation.state === 'running' || animation.state === 'paused' || animation.state === 'canceled') && animation.index < model.squares.length) {
+        drawSquare(model.squares[animation.index], animation.progress, true);
+      }
+      if (animation.state === 'complete') {
+        for (let i = visibleCount; i < model.squares.length; i++) {
+          drawSquare(model.squares[i], 1, false);
+        }
+      }
+
+      drawGrid();
+      drawOuterRectangle();
+      drawDimensionLabels();
+    }
+
+    function completeAnimation() {
+      animation.state = 'complete';
+      animation.index = model.squares.length;
+      animation.progress = 1;
+      setControls('complete');
+      showOutput();
+      draw();
+    }
+
+    function animationLoop(now) {
+      if (animation.state !== 'running') return;
+      const elapsed = now - animation.startedAt;
+      animation.progress = Math.min(1, elapsed / animation.duration);
+      draw();
+
+      if (animation.progress >= 1) {
+        animation.index += 1;
+        animation.progress = 0;
+        animation.startedAt = now;
+        if (animation.index >= model.squares.length) {
+          completeAnimation();
+          return;
+        }
+      }
+
+      animation.frame = requestAnimationFrame(animationLoop);
+    }
+
+    function startAnimation() {
+      const values = parseInputs();
+      if (!values) return;
+
+      cancelAnimationFrame(animation.frame);
+      resetOutput();
+
+      const result = euclideanSquares(values.a, values.b);
+      model = {
+        a: values.a,
+        b: values.b,
+        gcd: result.gcd,
+        squares: result.squares
+      };
+
+      animation.index = 0;
+      animation.progress = 0;
+      animation.state = 'running';
+      animation.duration = model.squares.length > 120 ? 90 : model.squares.length > 60 ? 150 : 360;
+      animation.startedAt = performance.now();
+
+      fitView();
+      setControls('running');
+      draw();
+      animation.frame = requestAnimationFrame(animationLoop);
+    }
+
+    function pauseOrResume() {
+      if (animation.state === 'running') {
+        cancelAnimationFrame(animation.frame);
+        animation.progress = Math.min(1, (performance.now() - animation.startedAt) / animation.duration);
+        animation.state = 'paused';
+        setControls('paused');
+        draw();
+        return;
+      }
+
+      if (animation.state === 'paused') {
+        animation.state = 'running';
+        animation.startedAt = performance.now() - animation.progress * animation.duration;
+        setControls('running');
+        animation.frame = requestAnimationFrame(animationLoop);
+      }
+    }
+
+    function cancelAnimation() {
+      if (!(animation.state === 'running' || animation.state === 'paused')) return;
+      cancelAnimationFrame(animation.frame);
+      if (animation.state === 'running') {
+        animation.progress = Math.min(1, (performance.now() - animation.startedAt) / animation.duration);
+      }
+      animation.state = 'canceled';
+      setControls('canceled');
+      draw();
+    }
+
+    function pointerPosition(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      };
+    }
+
+    function touchPoint(touch) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: touch.clientX - rect.left,
+        y: touch.clientY - rect.top
+      };
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function center(a, b) {
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2
+      };
+    }
+
+    canvas.addEventListener('wheel', event => {
+      if (!canPanZoom()) return;
+      event.preventDefault();
+      const p = pointerPosition(event);
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomAt(p.x, p.y, factor);
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', event => {
+      if (!canPanZoom() || event.pointerType === 'touch') return;
+      canvas.setPointerCapture(event.pointerId);
+      const p = pointerPosition(event);
+      pointerState.mode = 'drag';
+      pointerState.lastX = p.x;
+      pointerState.lastY = p.y;
+    });
+
+    canvas.addEventListener('pointermove', event => {
+      if (pointerState.mode !== 'drag') return;
+      const p = pointerPosition(event);
+      panBy(p.x - pointerState.lastX, p.y - pointerState.lastY);
+      pointerState.lastX = p.x;
+      pointerState.lastY = p.y;
+    });
+
+    canvas.addEventListener('pointerup', () => {
+      pointerState.mode = 'none';
+    });
+
+    canvas.addEventListener('pointercancel', () => {
+      pointerState.mode = 'none';
+    });
+
+    canvas.addEventListener('touchstart', event => {
+      if (!canPanZoom()) return;
+      event.preventDefault();
+      if (event.touches.length === 1) {
+        const p = touchPoint(event.touches[0]);
+        pointerState.mode = 'touch-pan';
+        pointerState.lastX = p.x;
+        pointerState.lastY = p.y;
+      } else if (event.touches.length >= 2) {
+        const p1 = touchPoint(event.touches[0]);
+        const p2 = touchPoint(event.touches[1]);
+        const c = center(p1, p2);
+        pointerState.mode = 'pinch';
+        pointerState.pinchDistance = distance(p1, p2);
+        pointerState.pinchCenterX = c.x;
+        pointerState.pinchCenterY = c.y;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', event => {
+      if (!canPanZoom()) return;
+      event.preventDefault();
+      if (pointerState.mode === 'touch-pan' && event.touches.length === 1) {
+        const p = touchPoint(event.touches[0]);
+        panBy(p.x - pointerState.lastX, p.y - pointerState.lastY);
+        pointerState.lastX = p.x;
+        pointerState.lastY = p.y;
+      } else if (event.touches.length >= 2) {
+        const p1 = touchPoint(event.touches[0]);
+        const p2 = touchPoint(event.touches[1]);
+        const c = center(p1, p2);
+        const newDistance = distance(p1, p2);
+        if (pointerState.mode !== 'pinch') {
+          pointerState.mode = 'pinch';
+          pointerState.pinchDistance = newDistance;
+          pointerState.pinchCenterX = c.x;
+          pointerState.pinchCenterY = c.y;
+          return;
+        }
+        panBy(c.x - pointerState.pinchCenterX, c.y - pointerState.pinchCenterY);
+        if (pointerState.pinchDistance > 0) {
+          zoomAt(c.x, c.y, newDistance / pointerState.pinchDistance);
+        }
+        pointerState.pinchDistance = newDistance;
+        pointerState.pinchCenterX = c.x;
+        pointerState.pinchCenterY = c.y;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', event => {
+      if (event.touches.length === 0) {
+        pointerState.mode = 'none';
+      } else if (event.touches.length === 1) {
+        const p = touchPoint(event.touches[0]);
+        pointerState.mode = 'touch-pan';
+        pointerState.lastX = p.x;
+        pointerState.lastY = p.y;
+      }
+    });
+
+    computeButton.addEventListener('click', startAnimation);
+    pauseButton.addEventListener('click', pauseOrResume);
+    cancelButton.addEventListener('click', cancelAnimation);
+
+    aInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') startAnimation();
+    });
+    bInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') startAnimation();
+    });
+
+    window.addEventListener('resize', () => {
+      const oldCenter = screenToWorld(cssWidth() / 2, cssHeight() / 2);
+      resizeCanvas();
+      if (animation.state === 'running') return;
+      view.offsetX = cssWidth() / 2 - oldCenter.x * view.scale;
+      view.offsetY = cssHeight() / 2 - oldCenter.y * view.scale;
+      draw();
+    });
+
+    const initial = euclideanSquares(model.a, model.b);
+    model.squares = initial.squares;
+    model.gcd = initial.gcd;
+    resizeCanvas();
+    fitView();
+    draw();
+  </script>
+</body>
+</html>
